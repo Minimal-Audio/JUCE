@@ -825,6 +825,9 @@ namespace AAXClasses
         AAX_Result Uninitialize() override
         {
             cancelPendingUpdate();
+            // Minimal Audio modification start #67
+            latencyChanged.cancelPendingUpdate();
+            // Minimal Audio modification end #67
             juceParameters.clear();
 
             if (isPrepared && pluginInstance != nullptr)
@@ -1273,7 +1276,7 @@ namespace AAXClasses
                 SetParameterNormalizedValue (paramID, (double) newValue);
         }
 
-        void audioProcessorChanged (AudioProcessor* processor, const ChangeDetails& details) override
+        void audioProcessorChanged ([[maybe_unused]] AudioProcessor* processor, const ChangeDetails& details) override
         {
             ++mNumPlugInChanges;
 
@@ -1285,8 +1288,6 @@ namespace AAXClasses
             }
 
             // Minimal Audio modification start #67
-            juce::ignoreUnused (processor);
-
             if (details.latencyChanged)
                 latencyChanged.triggerAsyncUpdate();
             // Minimal Audio modification end #67
@@ -1939,7 +1940,10 @@ namespace AAXClasses
                 midiBuffer.clear();
             }
 
-            check (Controller()->SetSignalLatency (audioProcessor.getLatencySamples()));
+            // Minimal Audio modification start #67
+            // Told after the host's EffectInit or ResetFieldData has returned, as every latency change is.
+            latencyChanged.triggerAsyncUpdate();
+            // Minimal Audio modification end #67
             isPrepared = true;
 
             return AAX_SUCCESS;

@@ -853,8 +853,10 @@ public:
     void setLatencySamples (int newLatency);
 
     // Minimal Audio modification start #67
-    // Any thread, inside any host call: getLatencySamples() returns the new number at once, and each plug-in
-    // wrapper tells its host once, on the message thread, after the host's call has returned.
+    // Inside a host's own call, such as a restore or a prepare: getLatencySamples() returns the new number at once,
+    // and the VST3, AU, AUv3 and AAX wrappers tell their host once, on the message thread, after that call has
+    // returned. The listeners still run on the calling thread, under the listener lock; VST2, LV2 and the Standalone
+    // are unchanged.
     // Minimal Audio modification end #67
 
     /** Returns the length of the processor's tail, in seconds. */
