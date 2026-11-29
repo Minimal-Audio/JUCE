@@ -1284,8 +1284,12 @@ namespace AAXClasses
                         syncParameterAttributes (aaxParam, param);
             }
 
+            // Minimal Audio modification start #67
+            juce::ignoreUnused (processor);
+
             if (details.latencyChanged)
-                check (Controller()->SetSignalLatency (processor->getLatencySamples()));
+                latencyChanged.triggerAsyncUpdate();
+            // Minimal Audio modification end #67
 
             if (details.nonParameterStateChanged)
                 ++numSetDirtyCalls;
@@ -2044,6 +2048,24 @@ namespace AAXClasses
         {
             updateSidechainState();
         }
+
+        // Minimal Audio modification start #67
+        /*  The latency's change, told to the host on the message thread after the call that set it has returned. */
+        struct LatencyChanged final : public AsyncUpdater
+        {
+            explicit LatencyChanged (JuceAAX_Processor& o) : owner (o) {}
+            ~LatencyChanged() override { cancelPendingUpdate(); }
+
+            void handleAsyncUpdate() override
+            {
+                check (owner.Controller()->SetSignalLatency (owner.getPluginInstance().getLatencySamples()));
+            }
+
+            JuceAAX_Processor& owner;
+        };
+
+        LatencyChanged latencyChanged { *this };
+        // Minimal Audio modification end #67
 
         //==============================================================================
         static AudioProcessor::CurveData::Type aaxCurveTypeToJUCE (AAX_CTypeID type) noexcept

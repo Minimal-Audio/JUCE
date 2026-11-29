@@ -617,6 +617,24 @@ public:
         NSString* key;
     };
 
+    // Minimal Audio modification start #67
+    /*  The latency's change, told to the host on the message thread after the call that set it has returned. */
+    struct LatencyChanged final : public AsyncUpdater
+    {
+        explicit LatencyChanged (JuceAudioUnitv3& o) : owner (o) {}
+        ~LatencyChanged() override { cancelPendingUpdate(); }
+
+        void handleAsyncUpdate() override
+        {
+            ScopedKeyChange scope (owner.au, @"latency");
+        }
+
+        JuceAudioUnitv3& owner;
+    };
+
+    LatencyChanged latencyChanged { *this };
+    // Minimal Audio modification end #67
+
     //==============================================================================
     void audioProcessorChanged ([[maybe_unused]] AudioProcessor* processor, const ChangeDetails& details) override
     {
@@ -632,10 +650,10 @@ public:
             }
         }
 
+        // Minimal Audio modification start #67
         if (details.latencyChanged)
-        {
-            ScopedKeyChange scope (au, @"latency");
-        }
+            latencyChanged.triggerAsyncUpdate();
+        // Minimal Audio modification end #67
 
         if (details.parameterInfoChanged)
         {

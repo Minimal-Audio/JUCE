@@ -1563,7 +1563,9 @@ public:
         if (inSetupProcessing)
             flags &= Vst::kLatencyChanged;
 
-        componentRestarter.restart (flags);
+        // Minimal Audio modification start #67
+        componentRestarter.restartAfterHostCall (flags);
+        // Minimal Audio modification end #67
     }
 
     //==============================================================================
