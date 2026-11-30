@@ -855,8 +855,8 @@ public:
     // Minimal Audio modification start #67
     // getLatencySamples() returns the new number at once. The listeners hear of the change once, on the message
     // thread, after the calling code has returned: a host that is told inside its own call, such as a restore or a
-    // prepare, re-enters itself. Calls before the notice share it. Any thread; a call that is not on the message
-    // thread posts a message, as AsyncUpdater::triggerAsyncUpdate() does.
+    // prepare, re-enters itself. Calls before the notice share it. The notice may be asked for on any thread: a
+    // call posts a message, as AsyncUpdater::triggerAsyncUpdate() does. The number itself is a plain int, as before.
     // Minimal Audio modification end #67
 
     /** Returns the length of the processor's tail, in seconds. */
