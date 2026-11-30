@@ -2352,9 +2352,7 @@ public:
         for (int i = 0; i < numOutputBuses; ++i)
             warnOnFailure (holder->component->activateBus (Vst::kAudio, Vst::kOutput, i, getBus (false, i)->isEnabled() ? 1 : 0));
 
-        // Minimal Audio modification start #67
-        // The latency is read after setActive (true), below.
-        // Minimal Audio modification end #67
+        setLatencySamples (jmax (0, (int) processor->getLatencySamples()));
 
         inputBusMap .prepare (createChannelMappings (true));
         outputBusMap.prepare (createChannelMappings (false));
@@ -2362,13 +2360,6 @@ public:
         setStateForAllMidiBuses (true);
 
         warnOnFailure (holder->component->setActive (true));
-
-        // Minimal Audio modification start #67
-        // Read after setActive (true), as the VST3 SDK says a host asks: a plug-in may settle its latency as it is
-        // activated, and tells of a change it makes there only through a restart after this call returns.
-        setLatencySamples (jmax (0, (int) processor->getLatencySamples()));
-        // Minimal Audio modification end #67
-
         warnOnFailureIfImplemented (processor->setProcessing (true));
 
         isActive = true;
