@@ -417,7 +417,10 @@ void AudioProcessor::setLatencySamples (int newLatency)
     if (latencySamples != newLatency)
     {
         latencySamples = newLatency;
-        updateHostDisplay (AudioProcessorListener::ChangeDetails().withLatencyChanged (true));
+
+        // Minimal Audio modification start #67
+        latencyChangeNotifier.triggerAsyncUpdate();
+        // Minimal Audio modification end #67
     }
 }
 

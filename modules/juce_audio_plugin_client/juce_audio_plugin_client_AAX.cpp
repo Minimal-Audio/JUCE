@@ -825,9 +825,6 @@ namespace AAXClasses
         AAX_Result Uninitialize() override
         {
             cancelPendingUpdate();
-            // Minimal Audio modification start #67
-            latencyChanged.cancelPendingUpdate();
-            // Minimal Audio modification end #67
             juceParameters.clear();
 
             if (isPrepared && pluginInstance != nullptr)
@@ -1276,7 +1273,7 @@ namespace AAXClasses
                 SetParameterNormalizedValue (paramID, (double) newValue);
         }
 
-        void audioProcessorChanged ([[maybe_unused]] AudioProcessor* processor, const ChangeDetails& details) override
+        void audioProcessorChanged (AudioProcessor* processor, const ChangeDetails& details) override
         {
             ++mNumPlugInChanges;
 
@@ -1287,10 +1284,8 @@ namespace AAXClasses
                         syncParameterAttributes (aaxParam, param);
             }
 
-            // Minimal Audio modification start #67
             if (details.latencyChanged)
-                latencyChanged.triggerAsyncUpdate();
-            // Minimal Audio modification end #67
+                check (Controller()->SetSignalLatency (processor->getLatencySamples()));
 
             if (details.nonParameterStateChanged)
                 ++numSetDirtyCalls;
@@ -1940,10 +1935,7 @@ namespace AAXClasses
                 midiBuffer.clear();
             }
 
-            // Minimal Audio modification start #67
-            // Told after the host's EffectInit or ResetFieldData has returned, as every latency change is.
-            latencyChanged.triggerAsyncUpdate();
-            // Minimal Audio modification end #67
+            check (Controller()->SetSignalLatency (audioProcessor.getLatencySamples()));
             isPrepared = true;
 
             return AAX_SUCCESS;
@@ -2052,24 +2044,6 @@ namespace AAXClasses
         {
             updateSidechainState();
         }
-
-        // Minimal Audio modification start #67
-        /*  The latency's change, told to the host on the message thread after the call that set it has returned. */
-        struct LatencyChanged final : public AsyncUpdater
-        {
-            explicit LatencyChanged (JuceAAX_Processor& o) : owner (o) {}
-            ~LatencyChanged() override { cancelPendingUpdate(); }
-
-            void handleAsyncUpdate() override
-            {
-                check (owner.Controller()->SetSignalLatency (owner.getPluginInstance().getLatencySamples()));
-            }
-
-            JuceAAX_Processor& owner;
-        };
-
-        LatencyChanged latencyChanged { *this };
-        // Minimal Audio modification end #67
 
         //==============================================================================
         static AudioProcessor::CurveData::Type aaxCurveTypeToJUCE (AAX_CTypeID type) noexcept

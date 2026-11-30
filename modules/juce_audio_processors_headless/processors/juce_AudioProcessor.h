@@ -853,10 +853,10 @@ public:
     void setLatencySamples (int newLatency);
 
     // Minimal Audio modification start #67
-    // Inside a host's own call, such as a restore or a prepare: getLatencySamples() returns the new number at once,
-    // and the VST3, AU, AUv3 and AAX wrappers tell their host once, on the message thread, after that call has
-    // returned. The listeners still run on the calling thread, under the listener lock; VST2, LV2 and the Standalone
-    // are unchanged.
+    // getLatencySamples() returns the new number at once. The listeners hear of the change once, on the message
+    // thread, after the calling code has returned: a host that is told inside its own call, such as a restore or a
+    // prepare, re-enters itself. Calls before the notice share it. Any thread; a call that is not on the message
+    // thread posts a message, as AsyncUpdater::triggerAsyncUpdate() does.
     // Minimal Audio modification end #67
 
     /** Returns the length of the processor's tail, in seconds. */
@@ -1654,6 +1654,27 @@ private:
     AudioProcessorEditor* activeEditor = nullptr;
     double currentSampleRate = 0;
     int blockSize = 0, latencySamples = 0;
+
+    // Minimal Audio modification start #67
+    /*  Sends the latency's change to the listeners on the message thread. A pending notice goes with the processor. */
+    struct LatencyChangeNotifier final : private AsyncUpdater
+    {
+        explicit LatencyChangeNotifier (AudioProcessor& o) : owner (o) {}
+        ~LatencyChangeNotifier() override { cancelPendingUpdate(); }
+
+        using AsyncUpdater::triggerAsyncUpdate;
+
+    private:
+        void handleAsyncUpdate() override
+        {
+            owner.updateHostDisplay (AudioProcessorListener::ChangeDetails().withLatencyChanged (true));
+        }
+
+        AudioProcessor& owner;
+    };
+
+    LatencyChangeNotifier latencyChangeNotifier { *this };
+    // Minimal Audio modification end #67
     bool suspended = false;
     std::atomic<bool> nonRealtime { false };
     ProcessingPrecision processingPrecision = singlePrecision;

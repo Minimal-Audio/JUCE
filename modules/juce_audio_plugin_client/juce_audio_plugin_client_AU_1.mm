@@ -2021,12 +2021,10 @@ private:
             {
                 callbackFlags.fetch_or (flags);
 
-                // Minimal Audio modification start #67
-                // Always on the message thread's next turn: a change asked inside a host's own call, such as a
-                // restore, is answered after that call has returned, never inside it. The parameter list and the
-                // current preset wait with the latency, coalesced.
-                triggerAsyncUpdate();
-                // Minimal Audio modification end #67
+                if (MessageManager::getInstance()->isThisTheMessageThread())
+                    handleAsyncUpdate();
+                else
+                    triggerAsyncUpdate();
             }
         }
 

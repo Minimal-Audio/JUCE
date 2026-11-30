@@ -1652,28 +1652,10 @@ public:
             triggerAsyncUpdate();
     }
 
-    // Minimal Audio modification start #67
-    /*  Coalesces newFlags and restarts on the message thread's next turn, never inside the call that asks: a plug-in
-        asks inside a host's own call, such as setState or setupProcessing, and a host that answers a restart there
-        re-enters itself. Every flag waits with the latency, parameter values and the dirty flag too. Any thread.
-    */
-    void restartAfterHostCall (int32 newFlags)
-    {
-        if (newFlags == 0)
-            return;
-
-        flags.fetch_or (newFlags);
-        triggerAsyncUpdate();
-    }
-    // Minimal Audio modification end #67
-
 private:
     void handleAsyncUpdate() override
     {
-        // Minimal Audio modification start #67
-        if (const auto pending = flags.exchange (0); pending != 0)
-            listener.restartComponentOnMessageThread (pending);
-        // Minimal Audio modification end #67
+        listener.restartComponentOnMessageThread (flags.exchange (0));
     }
 
     Listener& listener;
