@@ -2365,7 +2365,7 @@ public:
 
         // Minimal Audio modification start #68
         // Read after setActive (true), as the VST3 SDK says a host asks: a plug-in may settle its latency as it is
-        // activated, and tells of a change it makes there only through a restart after this call returns.
+        // activated, and a restart it asks for there reaches this host only after the call returns.
         setLatencySamples (jmax (0, (int) processor->getLatencySamples()));
         // Minimal Audio modification end #68
 
