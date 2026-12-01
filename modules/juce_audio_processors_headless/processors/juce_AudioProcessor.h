@@ -852,6 +852,13 @@ public:
     */
     void setLatencySamples (int newLatency);
 
+    // Minimal Audio modification start #67
+    // getLatencySamples() returns the new number at once. The listeners hear of the change once, on the message
+    // thread, after the calling code has returned: a host that is told inside its own call, such as a restore or a
+    // prepare, re-enters itself. Calls before the notice share it. The notice may be asked for on any thread: a
+    // call posts a message, as AsyncUpdater::triggerAsyncUpdate() does. The number itself is a plain int, as before.
+    // Minimal Audio modification end #67
+
     /** Returns the length of the processor's tail, in seconds. */
     virtual double getTailLengthSeconds() const = 0;
 
@@ -1647,6 +1654,27 @@ private:
     AudioProcessorEditor* activeEditor = nullptr;
     double currentSampleRate = 0;
     int blockSize = 0, latencySamples = 0;
+
+    // Minimal Audio modification start #67
+    /*  Sends the latency's change to the listeners on the message thread. A pending notice goes with the processor. */
+    struct LatencyChangeNotifier final : private AsyncUpdater
+    {
+        explicit LatencyChangeNotifier (AudioProcessor& o) : owner (o) {}
+        ~LatencyChangeNotifier() override { cancelPendingUpdate(); }
+
+        using AsyncUpdater::triggerAsyncUpdate;
+
+    private:
+        void handleAsyncUpdate() override
+        {
+            owner.updateHostDisplay (AudioProcessorListener::ChangeDetails().withLatencyChanged (true));
+        }
+
+        AudioProcessor& owner;
+    };
+
+    LatencyChangeNotifier latencyChangeNotifier { *this };
+    // Minimal Audio modification end #67
     bool suspended = false;
     std::atomic<bool> nonRealtime { false };
     ProcessingPrecision processingPrecision = singlePrecision;
