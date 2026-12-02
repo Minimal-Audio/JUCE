@@ -1676,6 +1676,12 @@ public:
                                   0, &propertyList.object, sizeof (propertyList.object));
 
             sendAllParametersChangedEvents();
+
+            // Minimal Audio modification start #71
+            // Read after the restore: a plug-in may settle its latency as its state is restored, and its latency
+            // property's change reaches this host only through its listener, after the call returns.
+            updateLatency();
+            // Minimal Audio modification end #71
         }
     }
 
