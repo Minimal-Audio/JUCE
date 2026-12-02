@@ -363,8 +363,9 @@ public:
 
     // Minimal Audio modification start #69
     // The drag goes on from the dragged thumb's value now, at the mouse's last position, as if it had
-    // begun there. The release baseline (valueOnMouseDown) and the rotary angle (lastAngle, which
-    // follows the mouse) are not the drag's start, and stay as they are.
+    // begun there, and a shift-drag keeps the thumbs' gap as it is now. The release baseline
+    // (valueOnMouseDown) and the rotary angle (lastAngle, which follows the mouse) are not the drag's
+    // start, and stay as they are.
     void anchorDragAtCurrentValue()
     {
         valueWhenLastDragged = (sliderBeingDragged == 2 ? valueMax
@@ -372,6 +373,7 @@ public:
                                                                                    : currentValue)).getValue();
         dragStartValue = valueWhenLastDragged;
         mouseDragStartPos = mousePosWhenLastDragged;
+        minMaxDiff = static_cast<double> (valueMax.getValue()) - static_cast<double> (valueMin.getValue());
     }
 
     // A value set while the mouse drags the slider, from anywhere but the drag itself (an undo, a
@@ -403,7 +405,9 @@ public:
         cancelPendingUpdate();
 
         // Minimal Audio modification start #69
-        const ScopedValueSetter<bool> dragOwnsTheWrite (settingDragValue, settingDragValue || currentDrag != nullptr);
+        // Set and put back by hand: a listener may delete the slider, and nothing of it may be written after that.
+        const auto settingDragValueBefore = settingDragValue;
+        settingDragValue = settingDragValueBefore || currentDrag != nullptr;
         // Minimal Audio modification end #69
 
         Component::BailOutChecker checker (&owner);
@@ -416,6 +420,10 @@ public:
 
         if (checker.shouldBailOut())
             return;
+
+        // Minimal Audio modification start #69
+        settingDragValue = settingDragValueBefore;
+        // Minimal Audio modification end #69
 
         if (auto* handler = owner.getAccessibilityHandler())
             handler->notifyAccessibilityEvent (AccessibilityEvent::valueChanged);
