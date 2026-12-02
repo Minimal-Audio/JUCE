@@ -2861,6 +2861,14 @@ public:
                 if (controllerStream != nullptr)
                     editController->setState (controllerStream.get());
             }
+
+            // Minimal Audio modification start #71
+            // Read after the restore, as #68 reads it after setActive (true): a plug-in may settle its latency as its
+            // state is restored, and its restart reaches this host only on the message thread's next turn. A host that
+            // renders before then asks getLatencySamples, as the VST3 FAQ says an offline host may.
+            if (processor != nullptr)
+                setLatencySamples (jmax (0, (int) processor->getLatencySamples()));
+            // Minimal Audio modification end #71
         }
     }
 
