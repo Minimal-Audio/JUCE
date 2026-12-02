@@ -233,6 +233,11 @@ public:
 
         prepareToPlay();
 
+        // Minimal Audio modification start #70
+        // The host hears of a latency the prepare set before this call returns.
+        juceFilter->sendPendingLatencyChange();
+        // Minimal Audio modification end #70
+
         return noErr;
     }
 
@@ -866,6 +871,12 @@ public:
 
     ComponentResult RestoreState (CFPropertyListRef inData) override
     {
+        // Minimal Audio modification start #70
+        // Made first, so it runs last, once restoringState is false again: the host hears of a latency the restore set
+        // before this call returns.
+        const ScopeGuard tellLatency { [this] { if (juceFilter != nullptr) juceFilter->sendPendingLatencyChange(); } };
+        // Minimal Audio modification end #70
+
         const ScopedValueSetter<bool> scope { restoringState, true };
 
         {

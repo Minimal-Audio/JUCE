@@ -424,6 +424,14 @@ void AudioProcessor::setLatencySamples (int newLatency)
     }
 }
 
+// Minimal Audio modification start #70
+void AudioProcessor::sendPendingLatencyChange()
+{
+    if (MessageManager::existsAndIsCurrentThread())
+        latencyChangeNotifier.handleUpdateNowIfNeeded();
+}
+// Minimal Audio modification end #70
+
 //==============================================================================
 AudioProcessorListener* AudioProcessor::getListenerLocked (int index) const noexcept
 {

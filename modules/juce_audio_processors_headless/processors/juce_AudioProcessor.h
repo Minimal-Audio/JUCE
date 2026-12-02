@@ -859,6 +859,14 @@ public:
     // call posts a message, as AsyncUpdater::triggerAsyncUpdate() does. The number itself is a plain int, as before.
     // Minimal Audio modification end #67
 
+    // Minimal Audio modification start #70
+    /** On the message thread, sends a latency change still waiting for that thread's next turn now, so a plug-in
+        wrapper's call that changed the latency, such as a restore or an activation, returns with its host told.
+        Elsewhere it does nothing, and the change waits for the message thread's next turn.
+    */
+    void sendPendingLatencyChange();
+    // Minimal Audio modification end #70
+
     /** Returns the length of the processor's tail, in seconds. */
     virtual double getTailLengthSeconds() const = 0;
 
@@ -1655,14 +1663,16 @@ private:
     double currentSampleRate = 0;
     int blockSize = 0, latencySamples = 0;
 
-    // Minimal Audio modification start #67
-    /*  Sends the latency's change to the listeners on the message thread. A pending notice goes with the processor. */
+    // Minimal Audio modification start #67 #70
+    /*  Sends the latency's change to the listeners on the message thread, or at once when asked there. A pending notice
+        goes with the processor. */
     struct LatencyChangeNotifier final : private AsyncUpdater
     {
         explicit LatencyChangeNotifier (AudioProcessor& o) : owner (o) {}
         ~LatencyChangeNotifier() override { cancelPendingUpdate(); }
 
         using AsyncUpdater::triggerAsyncUpdate;
+        using AsyncUpdater::handleUpdateNowIfNeeded;
 
     private:
         void handleAsyncUpdate() override
@@ -1674,7 +1684,7 @@ private:
     };
 
     LatencyChangeNotifier latencyChangeNotifier { *this };
-    // Minimal Audio modification end #67
+    // Minimal Audio modification end #67 #70
     bool suspended = false;
     std::atomic<bool> nonRealtime { false };
     ProcessingPrecision processingPrecision = singlePrecision;

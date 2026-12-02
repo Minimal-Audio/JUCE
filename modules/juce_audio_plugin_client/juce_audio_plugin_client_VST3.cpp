@@ -2691,6 +2691,12 @@ public:
         // until after prepareToPlay has completely finished.
         const ScopeGuard scope { [&] { active = willBeActive; } };
 
+        // Minimal Audio modification start #70
+        // Made after the guard above, so it runs first: the host hears of a latency the prepare set before this call
+        // returns, while the plug-in is not yet marked active, as the Wavelab note above needs.
+        const ScopeGuard tellLatency { [&] { getPluginInstance().sendPendingLatencyChange(); } };
+        // Minimal Audio modification end #70
+
         if (willBeActive)
         {
             const auto sampleRate = processSetup.sampleRate > 0.0
@@ -2920,6 +2926,11 @@ public:
             return kInvalidArgument;
 
         FUnknownPtr<IBStream> stateRefHolder (state); // just in case the caller hasn't properly ref-counted the stream object
+
+        // Minimal Audio modification start #70
+        // The host hears of a latency the restore set before this call returns.
+        const ScopeGuard tellLatency { [&] { getPluginInstance().sendPendingLatencyChange(); } };
+        // Minimal Audio modification end #70
 
         const auto seekToBeginningOfStream = [&]
         {
