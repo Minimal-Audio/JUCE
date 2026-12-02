@@ -970,6 +970,27 @@ public:
         }
     }
 
+    // Minimal Audio modification start #69
+    void restartDragFromCurrentValue()
+    {
+        if (currentDrag == nullptr || ! useDragEvents)
+            return;
+
+        minMaxDiff = static_cast<double> (valueMax.getValue()) - static_cast<double> (valueMin.getValue());
+
+        if (! isTwoValue())
+            lastAngle = rotaryParams.startAngleRadians
+                            + (rotaryParams.endAngleRadians - rotaryParams.startAngleRadians)
+                                 * owner.valueToProportionOfLength (currentValue.getValue());
+
+        valueWhenLastDragged = (sliderBeingDragged == 2 ? valueMax
+                                                        : (sliderBeingDragged == 1 ? valueMin
+                                                                                   : currentValue)).getValue();
+        valueOnMouseDown = valueWhenLastDragged;
+        mouseDragStartPos = mousePosWhenLastDragged;
+    }
+    // Minimal Audio modification end #69
+
     void mouseUp()
     {
         if (owner.isEnabled()
@@ -1592,6 +1613,9 @@ void Slider::setRange (Range<double> newRange, double newInt)            { pimpl
 void Slider::setNormalisableRange (NormalisableRange<double> newRange)   { pimpl->setNormalisableRange (newRange); }
 
 double Slider::getValue() const                  { return pimpl->getValue(); }
+// Minimal Audio modification start #69
+void Slider::restartDragFromCurrentValue()       { pimpl->restartDragFromCurrentValue(); }
+// Minimal Audio modification end #69
 Value& Slider::getValueObject() noexcept         { return pimpl->currentValue; }
 Value& Slider::getMinValueObject() noexcept      { return pimpl->valueMin; }
 Value& Slider::getMaxValueObject() noexcept      { return pimpl->valueMax; }

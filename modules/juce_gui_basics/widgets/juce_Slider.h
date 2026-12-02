@@ -446,6 +446,17 @@ public:
     /** Returns the slider's current value. */
     double getValue() const;
 
+    // Minimal Audio modification start #69
+    /** While the mouse drags this slider, makes the drag go on from the slider's current value at the
+        mouse's last position, as if it had begun there.
+
+        Call it after setting a value from outside while a drag is on, such as an undo or a preset load,
+        so that the next mouse move moves on from that value rather than putting back the one the drag
+        would have had. It does nothing when no mouse drag is on.
+    */
+    void restartDragFromCurrentValue();
+    // Minimal Audio modification end #69
+
     /** Returns the Value object that represents the slider's current position.
         You can use this Value object to connect the slider's position to external values or setters,
         either by taking a copy of the Value, or by using Value::referTo() to make it point to
