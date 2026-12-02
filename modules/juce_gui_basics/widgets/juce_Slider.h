@@ -440,22 +440,21 @@ public:
                                 a synchronous or asynchronous call to the valueChanged() method
                                 of any Slider::Listeners that are registered. A notification will
                                 only be sent if the Slider's value has changed.
+
+        Minimal Audio modification start #69
+        If the mouse is dragging the slider and this sets a new value from outside the drag (an undo,
+        a preset load, a host's automation), the drag goes on from the new value at the mouse's last
+        position, rather than putting back at the next move the value the drag would have had. A
+        listener the drag notifies may set the value back as its source holds it: that write is the
+        drag's own. Styles that take the value from where the mouse is, such as Rotary and a linear
+        slider that snaps to the mouse, set it from the mouse at the next move as before.
+        The same holds for setMinValue(), setMaxValue() and setMinAndMaxValues().
+        Minimal Audio modification end #69
     */
     void setValue (double newValue, NotificationType notification = sendNotificationAsync);
 
     /** Returns the slider's current value. */
     double getValue() const;
-
-    // Minimal Audio modification start #69
-    /** While the mouse drags this slider, makes the drag go on from the slider's current value at the
-        mouse's last position, as if it had begun there.
-
-        Call it after setting a value from outside while a drag is on, such as an undo or a preset load,
-        so that the next mouse move moves on from that value rather than putting back the one the drag
-        would have had. It does nothing when no mouse drag is on.
-    */
-    void restartDragFromCurrentValue();
-    // Minimal Audio modification end #69
 
     /** Returns the Value object that represents the slider's current position.
         You can use this Value object to connect the slider's position to external values or setters,

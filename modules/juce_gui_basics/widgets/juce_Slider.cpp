@@ -231,6 +231,10 @@ public:
             if (! (approximatelyEqual (asDouble, newValue) || (std::isnan (asDouble) && std::isnan (newValue))))
                 currentValue = newValue;
 
+            // Minimal Audio modification start #69
+            anchorDragIfSetFromOutside();
+            // Minimal Audio modification end #69
+
             updateText();
             owner.repaint();
 
@@ -265,6 +269,9 @@ public:
         {
             lastValueMin = newValue;
             valueMin = newValue;
+            // Minimal Audio modification start #69
+            anchorDragIfSetFromOutside();
+            // Minimal Audio modification end #69
             owner.repaint();
             updatePopupDisplay();
 
@@ -299,6 +306,9 @@ public:
         {
             lastValueMax = newValue;
             valueMax = newValue;
+            // Minimal Audio modification start #69
+            anchorDragIfSetFromOutside();
+            // Minimal Audio modification end #69
             owner.repaint();
             updatePopupDisplay();
 
@@ -324,6 +334,9 @@ public:
             lastValueMin = newMinValue;
             valueMin = newMinValue;
             valueMax = newMaxValue;
+            // Minimal Audio modification start #69
+            anchorDragIfSetFromOutside();
+            // Minimal Audio modification end #69
             owner.repaint();
 
             triggerChangeMessage (notification);
@@ -348,6 +361,30 @@ public:
         return valueMax.getValue();
     }
 
+    // Minimal Audio modification start #69
+    // The drag goes on from the dragged thumb's value now, at the mouse's last position, as if it had
+    // begun there. The release baseline (valueOnMouseDown) and the rotary angle (lastAngle, which
+    // follows the mouse) are not the drag's start, and stay as they are.
+    void anchorDragAtCurrentValue()
+    {
+        valueWhenLastDragged = (sliderBeingDragged == 2 ? valueMax
+                                                        : (sliderBeingDragged == 1 ? valueMin
+                                                                                   : currentValue)).getValue();
+        dragStartValue = valueWhenLastDragged;
+        mouseDragStartPos = mousePosWhenLastDragged;
+    }
+
+    // A value set while the mouse drags the slider, from anywhere but the drag itself (an undo, a
+    // preset load, a host's automation), is where the drag goes on from: otherwise the next mouse
+    // move would put back the value the drag would have had. A listener the drag notifies, writing
+    // the value back as its source holds it, is the drag's own.
+    void anchorDragIfSetFromOutside()
+    {
+        if (currentDrag != nullptr && useDragEvents && ! settingDragValue)
+            anchorDragAtCurrentValue();
+    }
+    // Minimal Audio modification end #69
+
     void triggerChangeMessage (NotificationType notification)
     {
         if (notification != dontSendNotification)
@@ -364,6 +401,10 @@ public:
     void handleAsyncUpdate() override
     {
         cancelPendingUpdate();
+
+        // Minimal Audio modification start #69
+        const ScopedValueSetter<bool> dragOwnsTheWrite (settingDragValue, settingDragValue || currentDrag != nullptr);
+        // Minimal Audio modification end #69
 
         Component::BailOutChecker checker (&owner);
         listeners.callChecked (checker, [&] (Slider::Listener& l) { l.sliderValueChanged (&owner); });
@@ -782,8 +823,10 @@ public:
                               ? e.position.x - mouseDragStartPos.x
                               : mouseDragStartPos.y - e.position.y;
 
-            newPos = owner.valueToProportionOfLength (valueOnMouseDown)
+            // Minimal Audio modification start #69
+            newPos = owner.valueToProportionOfLength (dragStartValue)
                        + mouseDiff * (1.0 / pixelsForFullDragExtent);
+            // Minimal Audio modification end #69
 
             if (style == IncDecButtons)
             {
@@ -796,8 +839,10 @@ public:
             auto mouseDiff = (e.position.x - mouseDragStartPos.x)
                                + (mouseDragStartPos.y - e.position.y);
 
-            newPos = owner.valueToProportionOfLength (valueOnMouseDown)
+            // Minimal Audio modification start #69
+            newPos = owner.valueToProportionOfLength (dragStartValue)
                        + mouseDiff * (1.0 / pixelsForFullDragExtent);
+            // Minimal Audio modification end #69
         }
         else
         {
@@ -884,9 +929,9 @@ public:
                                     + (rotaryParams.endAngleRadians - rotaryParams.startAngleRadians)
                                          * owner.valueToProportionOfLength (currentValue.getValue());
 
-                valueWhenLastDragged = (sliderBeingDragged == 2 ? valueMax
-                                                                : (sliderBeingDragged == 1 ? valueMin
-                                                                                           : currentValue)).getValue();
+                // Minimal Audio modification start #69
+                anchorDragAtCurrentValue();
+                // Minimal Audio modification end #69
                 valueOnMouseDown = valueWhenLastDragged;
 
                 if (showPopupOnDrag || showPopupOnHover)
@@ -940,6 +985,10 @@ public:
 
             valueWhenLastDragged = jlimit (normRange.start, normRange.end, valueWhenLastDragged);
 
+            // Minimal Audio modification start #69
+            const ScopedValueSetter<bool> dragOwnsTheWrite (settingDragValue, true);
+            // Minimal Audio modification end #69
+
             if (sliderBeingDragged == 0)
             {
                 setValue (owner.snapValue (valueWhenLastDragged, dragMode),
@@ -969,27 +1018,6 @@ public:
             mousePosWhenLastDragged = e.position;
         }
     }
-
-    // Minimal Audio modification start #69
-    void restartDragFromCurrentValue()
-    {
-        if (currentDrag == nullptr || ! useDragEvents)
-            return;
-
-        minMaxDiff = static_cast<double> (valueMax.getValue()) - static_cast<double> (valueMin.getValue());
-
-        if (! isTwoValue())
-            lastAngle = rotaryParams.startAngleRadians
-                            + (rotaryParams.endAngleRadians - rotaryParams.startAngleRadians)
-                                 * owner.valueToProportionOfLength (currentValue.getValue());
-
-        valueWhenLastDragged = (sliderBeingDragged == 2 ? valueMax
-                                                        : (sliderBeingDragged == 1 ? valueMin
-                                                                                   : currentValue)).getValue();
-        valueOnMouseDown = valueWhenLastDragged;
-        mouseDragStartPos = mousePosWhenLastDragged;
-    }
-    // Minimal Audio modification end #69
 
     void mouseUp()
     {
@@ -1220,18 +1248,22 @@ public:
 
                 if (isRotary())
                 {
-                    mousePos = ms.getLastMouseDownPosition();
+                    // Minimal Audio modification start #69
+                    mousePos = owner.localPointToGlobal (mouseDragStartPos);
 
-                    auto delta = (float) (pixelsForFullDragExtent * (owner.valueToProportionOfLength (valueOnMouseDown)
+                    auto delta = (float) (pixelsForFullDragExtent * (owner.valueToProportionOfLength (dragStartValue)
                                                                        - owner.valueToProportionOfLength (pos)));
+                    // Minimal Audio modification end #69
 
                     if (style == RotaryHorizontalDrag)      mousePos += Point<float> (-delta, 0.0f);
                     else if (style == RotaryVerticalDrag)   mousePos += Point<float> (0.0f, delta);
                     else                                    mousePos += Point<float> (delta / -2.0f, delta / 2.0f);
 
                     mousePos = owner.getScreenBounds().reduced (4).toFloat().getConstrainedPoint (mousePos);
-                    mouseDragStartPos = mousePosWhenLastDragged = owner.getLocalPoint (nullptr, mousePos);
-                    valueOnMouseDown = valueWhenLastDragged;
+                    // Minimal Audio modification start #69
+                    mousePosWhenLastDragged = owner.getLocalPoint (nullptr, mousePos);
+                    anchorDragAtCurrentValue();
+                    // Minimal Audio modification end #69
                 }
                 else
                 {
@@ -1338,6 +1370,12 @@ public:
     NormalisableRange<double> normRange { 0.0, 10.0 };
     double doubleClickReturnValue = 0;
     double valueWhenLastDragged = 0, valueOnMouseDown = 0, lastAngle = 0;
+    // Minimal Audio modification start #69
+    // Where the drag goes on from, at mouseDragStartPos: its mouse-down, or a value set from outside it.
+    double dragStartValue = 0;
+    // While the drag itself writes the value: what it writes is not from outside.
+    bool settingDragValue = false;
+    // Minimal Audio modification end #69
     double velocityModeSensitivity = 1.0, velocityModeOffset = 0, minMaxDiff = 0;
     int velocityModeThreshold = 1;
     RotaryParameters rotaryParams;
@@ -1613,9 +1651,6 @@ void Slider::setRange (Range<double> newRange, double newInt)            { pimpl
 void Slider::setNormalisableRange (NormalisableRange<double> newRange)   { pimpl->setNormalisableRange (newRange); }
 
 double Slider::getValue() const                  { return pimpl->getValue(); }
-// Minimal Audio modification start #69
-void Slider::restartDragFromCurrentValue()       { pimpl->restartDragFromCurrentValue(); }
-// Minimal Audio modification end #69
 Value& Slider::getValueObject() noexcept         { return pimpl->currentValue; }
 Value& Slider::getMinValueObject() noexcept      { return pimpl->valueMin; }
 Value& Slider::getMaxValueObject() noexcept      { return pimpl->valueMax; }
