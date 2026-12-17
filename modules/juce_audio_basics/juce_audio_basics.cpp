@@ -45,6 +45,18 @@
 
 #if JUCE_USE_SSE_INTRINSICS
  #include <emmintrin.h>
+
+ // Minimal Audio modification start #72
+ #if defined (__AVX__)
+  #define JUCE_USE_AVX_INTRINSICS 1
+  #include <immintrin.h>
+
+  // AVX doesn't imply FMA. MSVC has no __FMA__ macro: its /arch:AVX2 covers FMA as well.
+  #if defined (__FMA__) || (JUCE_MSVC && defined (__AVX2__))
+   #define JUCE_USE_FMA_INTRINSICS 1
+  #endif
+ #endif
+ // Minimal Audio modification end #72
 #endif
 
 #if JUCE_MAC || JUCE_IOS
