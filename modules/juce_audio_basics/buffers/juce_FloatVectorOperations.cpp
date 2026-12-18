@@ -37,11 +37,124 @@ namespace juce
 
 namespace FloatVectorHelpers
 {
-    #define JUCE_INCREMENT_SRC_DEST         dest += (16 / sizeof (*dest)); src += (16 / sizeof (*dest));
-    #define JUCE_INCREMENT_SRC1_SRC2_DEST   dest += (16 / sizeof (*dest)); src1 += (16 / sizeof (*dest)); src2 += (16 / sizeof (*dest));
-    #define JUCE_INCREMENT_DEST             dest += (16 / sizeof (*dest));
+    // Minimal Audio modification start #72
+    #define JUCE_INCREMENT_SRC_DEST         dest += Mode::numParallel; src += Mode::numParallel;
+    #define JUCE_INCREMENT_SRC1_SRC2_DEST   dest += Mode::numParallel; src1 += Mode::numParallel; src2 += Mode::numParallel;
+    #define JUCE_INCREMENT_DEST             dest += Mode::numParallel;
+    // Minimal Audio modification end #72
 
    #if JUCE_USE_SSE_INTRINSICS
+    // Minimal Audio modification start #72
+    #if JUCE_USE_AVX_INTRINSICS
+    static bool isAligned (const void* p) noexcept
+    {
+        return (((pointer_sized_int) p) & 31) == 0;
+    }
+
+    struct BasicOps32
+    {
+        using Type = float;
+        using ParallelType = __m256;
+        using IntegerType  = __m256;
+        enum { numParallel = 8 };
+
+        // Integer and parallel types are the same for AVX. On neon they have different types
+        static forcedinline IntegerType toint (ParallelType v) noexcept                 { return v; }
+        static forcedinline ParallelType toflt (IntegerType v) noexcept                 { return v; }
+
+        static forcedinline ParallelType load1 (Type v) noexcept                        { return _mm256_set1_ps (v); }
+        static forcedinline ParallelType loadA (const Type* v) noexcept                 { return _mm256_load_ps (v); }
+        static forcedinline ParallelType loadU (const Type* v) noexcept                 { return _mm256_loadu_ps (v); }
+        static forcedinline void storeA (Type* dest, ParallelType a) noexcept           { _mm256_store_ps (dest, a); }
+        static forcedinline void storeU (Type* dest, ParallelType a) noexcept           { _mm256_storeu_ps (dest, a); }
+
+        static forcedinline ParallelType add (ParallelType a, ParallelType b) noexcept  { return _mm256_add_ps (a, b); }
+        static forcedinline ParallelType sub (ParallelType a, ParallelType b) noexcept  { return _mm256_sub_ps (a, b); }
+        static forcedinline ParallelType mul (ParallelType a, ParallelType b) noexcept  { return _mm256_mul_ps (a, b); }
+        static forcedinline ParallelType max (ParallelType a, ParallelType b) noexcept  { return _mm256_max_ps (a, b); }
+        static forcedinline ParallelType min (ParallelType a, ParallelType b) noexcept  { return _mm256_min_ps (a, b); }
+
+       #if JUCE_USE_FMA_INTRINSICS
+        static forcedinline ParallelType multiplyAdd (ParallelType a, ParallelType b, ParallelType c) noexcept  { return _mm256_fmadd_ps (b, c, a); }
+        static forcedinline ParallelType multiplySubtract (ParallelType a, ParallelType b, ParallelType c) noexcept  { return _mm256_fnmadd_ps (b, c, a); }
+       #else
+        static forcedinline ParallelType multiplyAdd (ParallelType a, ParallelType b, ParallelType c) noexcept  { return add (a, mul (b, c)); }
+        static forcedinline ParallelType multiplySubtract (ParallelType a, ParallelType b, ParallelType c) noexcept  { return sub (a, mul (b, c)); }
+       #endif
+
+        static forcedinline ParallelType bit_and (ParallelType a, ParallelType b) noexcept  { return _mm256_and_ps (a, b); }
+        static forcedinline ParallelType bit_not (ParallelType a, ParallelType b) noexcept  { return _mm256_andnot_ps (a, b); }
+        static forcedinline ParallelType bit_or  (ParallelType a, ParallelType b) noexcept  { return _mm256_or_ps (a, b); }
+        static forcedinline ParallelType bit_xor (ParallelType a, ParallelType b) noexcept  { return _mm256_xor_ps (a, b); }
+
+        static forcedinline Type max (ParallelType a) noexcept
+        {
+            Type v[numParallel / 2];
+            _mm_storeu_ps (v, _mm_max_ps (_mm256_castps256_ps128 (a), _mm256_extractf128_ps (a, 1)));
+            return jmax (v[0], v[1], v[2], v[3]);
+        }
+
+        static forcedinline Type min (ParallelType a) noexcept
+        {
+            Type v[numParallel / 2];
+            _mm_storeu_ps (v, _mm_min_ps (_mm256_castps256_ps128 (a), _mm256_extractf128_ps (a, 1)));
+            return jmin (v[0], v[1], v[2], v[3]);
+        }
+    };
+
+    struct BasicOps64
+    {
+        using Type = double;
+        using ParallelType = __m256d;
+        using IntegerType  = __m256d;
+        enum { numParallel = 4 };
+
+        // Integer and parallel types are the same for AVX. On neon they have different types
+        static forcedinline IntegerType toint (ParallelType v) noexcept                 { return v; }
+        static forcedinline ParallelType toflt (IntegerType v) noexcept                 { return v; }
+
+        static forcedinline ParallelType load1 (Type v) noexcept                        { return _mm256_set1_pd (v); }
+        static forcedinline ParallelType loadA (const Type* v) noexcept                 { return _mm256_load_pd (v); }
+        static forcedinline ParallelType loadU (const Type* v) noexcept                 { return _mm256_loadu_pd (v); }
+        static forcedinline void storeA (Type* dest, ParallelType a) noexcept           { _mm256_store_pd (dest, a); }
+        static forcedinline void storeU (Type* dest, ParallelType a) noexcept           { _mm256_storeu_pd (dest, a); }
+
+        static forcedinline ParallelType add (ParallelType a, ParallelType b) noexcept  { return _mm256_add_pd (a, b); }
+        static forcedinline ParallelType sub (ParallelType a, ParallelType b) noexcept  { return _mm256_sub_pd (a, b); }
+        static forcedinline ParallelType mul (ParallelType a, ParallelType b) noexcept  { return _mm256_mul_pd (a, b); }
+        static forcedinline ParallelType max (ParallelType a, ParallelType b) noexcept  { return _mm256_max_pd (a, b); }
+        static forcedinline ParallelType min (ParallelType a, ParallelType b) noexcept  { return _mm256_min_pd (a, b); }
+
+       #if JUCE_USE_FMA_INTRINSICS
+        static forcedinline ParallelType multiplyAdd (ParallelType a, ParallelType b, ParallelType c) noexcept  { return _mm256_fmadd_pd (b, c, a); }
+        static forcedinline ParallelType multiplySubtract (ParallelType a, ParallelType b, ParallelType c) noexcept  { return _mm256_fnmadd_pd (b, c, a); }
+       #else
+        static forcedinline ParallelType multiplyAdd (ParallelType a, ParallelType b, ParallelType c) noexcept  { return add (a, mul (b, c)); }
+        static forcedinline ParallelType multiplySubtract (ParallelType a, ParallelType b, ParallelType c) noexcept  { return sub (a, mul (b, c)); }
+       #endif
+
+        static forcedinline ParallelType bit_and (ParallelType a, ParallelType b) noexcept  { return _mm256_and_pd (a, b); }
+        static forcedinline ParallelType bit_not (ParallelType a, ParallelType b) noexcept  { return _mm256_andnot_pd (a, b); }
+        static forcedinline ParallelType bit_or  (ParallelType a, ParallelType b) noexcept  { return _mm256_or_pd (a, b); }
+        static forcedinline ParallelType bit_xor (ParallelType a, ParallelType b) noexcept  { return _mm256_xor_pd (a, b); }
+
+        static forcedinline Type max (ParallelType a) noexcept
+        {
+            Type v[numParallel / 2];
+            _mm_storeu_pd (v, _mm_max_pd (_mm256_castpd256_pd128 (a), _mm256_extractf128_pd (a, 1)));
+            return jmax (v[0], v[1]);
+        }
+
+        static forcedinline Type min (ParallelType a) noexcept
+        {
+            Type v[numParallel / 2];
+            _mm_storeu_pd (v, _mm_min_pd (_mm256_castpd256_pd128 (a), _mm256_extractf128_pd (a, 1)));
+            return jmin (v[0], v[1]);
+        }
+    };
+
+    #else
+    // Minimal Audio modification end #72
     static bool isAligned (const void* p) noexcept
     {
         return (((pointer_sized_int) p) & 15) == 0;
@@ -69,6 +182,11 @@ namespace FloatVectorHelpers
         static forcedinline ParallelType mul (ParallelType a, ParallelType b) noexcept  { return _mm_mul_ps (a, b); }
         static forcedinline ParallelType max (ParallelType a, ParallelType b) noexcept  { return _mm_max_ps (a, b); }
         static forcedinline ParallelType min (ParallelType a, ParallelType b) noexcept  { return _mm_min_ps (a, b); }
+
+        // Minimal Audio modification start #72
+        static forcedinline ParallelType multiplyAdd (ParallelType a, ParallelType b, ParallelType c) noexcept  { return add (a, mul (b, c)); }
+        static forcedinline ParallelType multiplySubtract (ParallelType a, ParallelType b, ParallelType c) noexcept  { return sub (a, mul (b, c)); }
+        // Minimal Audio modification end #72
 
         static forcedinline ParallelType bit_and (ParallelType a, ParallelType b) noexcept  { return _mm_and_ps (a, b); }
         static forcedinline ParallelType bit_not (ParallelType a, ParallelType b) noexcept  { return _mm_andnot_ps (a, b); }
@@ -102,6 +220,11 @@ namespace FloatVectorHelpers
         static forcedinline ParallelType max (ParallelType a, ParallelType b) noexcept  { return _mm_max_pd (a, b); }
         static forcedinline ParallelType min (ParallelType a, ParallelType b) noexcept  { return _mm_min_pd (a, b); }
 
+        // Minimal Audio modification start #72
+        static forcedinline ParallelType multiplyAdd (ParallelType a, ParallelType b, ParallelType c) noexcept  { return add (a, mul (b, c)); }
+        static forcedinline ParallelType multiplySubtract (ParallelType a, ParallelType b, ParallelType c) noexcept  { return sub (a, mul (b, c)); }
+        // Minimal Audio modification end #72
+
         static forcedinline ParallelType bit_and (ParallelType a, ParallelType b) noexcept  { return _mm_and_pd (a, b); }
         static forcedinline ParallelType bit_not (ParallelType a, ParallelType b) noexcept  { return _mm_andnot_pd (a, b); }
         static forcedinline ParallelType bit_or  (ParallelType a, ParallelType b) noexcept  { return _mm_or_pd (a, b); }
@@ -110,6 +233,9 @@ namespace FloatVectorHelpers
         static forcedinline Type max (ParallelType a) noexcept  { Type v[numParallel]; storeU (v, a); return jmax (v[0], v[1]); }
         static forcedinline Type min (ParallelType a) noexcept  { Type v[numParallel]; storeU (v, a); return jmin (v[0], v[1]); }
     };
+    // Minimal Audio modification start #72
+    #endif
+    // Minimal Audio modification end #72
 
 
 
@@ -235,6 +361,11 @@ namespace FloatVectorHelpers
         static forcedinline ParallelType max (ParallelType a, ParallelType b) noexcept  { return vmaxq_f32 (a, b); }
         static forcedinline ParallelType min (ParallelType a, ParallelType b) noexcept  { return vminq_f32 (a, b); }
 
+        // Minimal Audio modification start #72
+        static forcedinline ParallelType multiplyAdd (ParallelType a, ParallelType b, ParallelType c) noexcept  { return add (a, mul (b, c)); }
+        static forcedinline ParallelType multiplySubtract (ParallelType a, ParallelType b, ParallelType c) noexcept  { return sub (a, mul (b, c)); }
+        // Minimal Audio modification end #72
+
         static forcedinline ParallelType bit_and (ParallelType a, ParallelType b) noexcept  {  return toflt (vandq_u32 (toint (a), toint (b))); }
         static forcedinline ParallelType bit_not (ParallelType a, ParallelType b) noexcept  {  return toflt (vbicq_u32 (toint (a), toint (b))); }
         static forcedinline ParallelType bit_or  (ParallelType a, ParallelType b) noexcept  {  return toflt (vorrq_u32 (toint (a), toint (b))); }
@@ -266,6 +397,11 @@ namespace FloatVectorHelpers
         static forcedinline ParallelType mul (ParallelType a, ParallelType b) noexcept  { return a * b; }
         static forcedinline ParallelType max (ParallelType a, ParallelType b) noexcept  { return jmax (a, b); }
         static forcedinline ParallelType min (ParallelType a, ParallelType b) noexcept  { return jmin (a, b); }
+
+        // Minimal Audio modification start #72
+        static forcedinline ParallelType multiplyAdd (ParallelType a, ParallelType b, ParallelType c) noexcept  { return add (a, mul (b, c)); }
+        static forcedinline ParallelType multiplySubtract (ParallelType a, ParallelType b, ParallelType c) noexcept  { return sub (a, mul (b, c)); }
+        // Minimal Audio modification end #72
 
         static forcedinline ParallelType bit_and (ParallelType a, ParallelType b) noexcept  {  return toflt (toint (a) & toint (b)); }
         static forcedinline ParallelType bit_not (ParallelType a, ParallelType b) noexcept  {  return toflt ((~toint (a)) & toint (b)); }
@@ -734,6 +870,7 @@ namespace
        #endif
     }
 
+    // Minimal Audio modification start #72
     template <typename Size>
     void addWithMultiply (float* dest, const float* src, float multiplier, Size num) noexcept
     {
@@ -741,7 +878,7 @@ namespace
         vDSP_vsma (src, 1, &multiplier, dest, 1, dest, 1, (vDSP_Length) num);
        #else
         JUCE_PERFORM_VEC_OP_SRC_DEST (dest[i] += src[i] * multiplier,
-                                      Mode::add (d, Mode::mul (mult, s)),
+                                      Mode::multiplyAdd (d, mult, s),
                                       JUCE_LOAD_SRC_DEST,
                                       JUCE_INCREMENT_SRC_DEST,
                                       const Mode::ParallelType mult = Mode::load1 (multiplier);)
@@ -755,7 +892,7 @@ namespace
         vDSP_vsmaD (src, 1, &multiplier, dest, 1, dest, 1, (vDSP_Length) num);
        #else
         JUCE_PERFORM_VEC_OP_SRC_DEST (dest[i] += src[i] * multiplier,
-                                      Mode::add (d, Mode::mul (mult, s)),
+                                      Mode::multiplyAdd (d, mult, s),
                                       JUCE_LOAD_SRC_DEST,
                                       JUCE_INCREMENT_SRC_DEST,
                                       const Mode::ParallelType mult = Mode::load1 (multiplier);)
@@ -769,7 +906,7 @@ namespace
         vDSP_vma ((float*) src1, 1, (float*) src2, 1, dest, 1, dest, 1, (vDSP_Length) num);
        #else
         JUCE_PERFORM_VEC_OP_SRC1_SRC2_DEST_DEST (dest[i] += src1[i] * src2[i],
-                                                 Mode::add (d, Mode::mul (s1, s2)),
+                                                 Mode::multiplyAdd (d, s1, s2),
                                                  JUCE_LOAD_SRC1_SRC2_DEST,
                                                  JUCE_INCREMENT_SRC1_SRC2_DEST, )
        #endif
@@ -782,7 +919,7 @@ namespace
         vDSP_vmaD ((double*) src1, 1, (double*) src2, 1, dest, 1, dest, 1, (vDSP_Length) num);
        #else
         JUCE_PERFORM_VEC_OP_SRC1_SRC2_DEST_DEST (dest[i] += src1[i] * src2[i],
-                                                 Mode::add (d, Mode::mul (s1, s2)),
+                                                 Mode::multiplyAdd (d, s1, s2),
                                                  JUCE_LOAD_SRC1_SRC2_DEST,
                                                  JUCE_INCREMENT_SRC1_SRC2_DEST, )
        #endif
@@ -792,7 +929,7 @@ namespace
     void subtractWithMultiply (float* dest, const float* src, float multiplier, Size num) noexcept
     {
         JUCE_PERFORM_VEC_OP_SRC_DEST (dest[i] -= src[i] * multiplier,
-                                      Mode::sub (d, Mode::mul (mult, s)),
+                                      Mode::multiplySubtract (d, mult, s),
                                       JUCE_LOAD_SRC_DEST,
                                       JUCE_INCREMENT_SRC_DEST,
                                       const Mode::ParallelType mult = Mode::load1 (multiplier);)
@@ -802,7 +939,7 @@ namespace
     void subtractWithMultiply (double* dest, const double* src, double multiplier, Size num) noexcept
     {
         JUCE_PERFORM_VEC_OP_SRC_DEST (dest[i] -= src[i] * multiplier,
-                                      Mode::sub (d, Mode::mul (mult, s)),
+                                      Mode::multiplySubtract (d, mult, s),
                                       JUCE_LOAD_SRC_DEST,
                                       JUCE_INCREMENT_SRC_DEST,
                                       const Mode::ParallelType mult = Mode::load1 (multiplier);)
@@ -812,7 +949,7 @@ namespace
     void subtractWithMultiply (float* dest, const float* src1, const float* src2, Size num) noexcept
     {
         JUCE_PERFORM_VEC_OP_SRC1_SRC2_DEST_DEST (dest[i] -= src1[i] * src2[i],
-                                                 Mode::sub (d, Mode::mul (s1, s2)),
+                                                 Mode::multiplySubtract (d, s1, s2),
                                                  JUCE_LOAD_SRC1_SRC2_DEST,
                                                  JUCE_INCREMENT_SRC1_SRC2_DEST, )
     }
@@ -821,10 +958,11 @@ namespace
     void subtractWithMultiply (double* dest, const double* src1, const double* src2, Size num) noexcept
     {
         JUCE_PERFORM_VEC_OP_SRC1_SRC2_DEST_DEST (dest[i] -= src1[i] * src2[i],
-                                                 Mode::sub (d, Mode::mul (s1, s2)),
+                                                 Mode::multiplySubtract (d, s1, s2),
                                                  JUCE_LOAD_SRC1_SRC2_DEST,
                                                  JUCE_INCREMENT_SRC1_SRC2_DEST, )
     }
+    // Minimal Audio modification end #72
 
     template <typename Size>
     void multiply (float* dest, const float* src, Size num) noexcept
@@ -1171,6 +1309,14 @@ namespace
                                   vmulq_n_f32 (vcvtq_f32_s32 (vld1q_s32 (src)), multiplier),
                                   JUCE_LOAD_NONE,
                                   JUCE_INCREMENT_SRC_DEST, )
+       // Minimal Audio modification start #72
+       #elif JUCE_USE_AVX_INTRINSICS
+        JUCE_PERFORM_VEC_OP_SRC_DEST (dest[i] = (float) src[i] * multiplier,
+                                      Mode::mul (mult, _mm256_cvtepi32_ps (_mm256_loadu_si256 (reinterpret_cast<const __m256i*> (src)))),
+                                      JUCE_LOAD_NONE,
+                                      JUCE_INCREMENT_SRC_DEST,
+                                      const Mode::ParallelType mult = Mode::load1 (multiplier);)
+       // Minimal Audio modification end #72
        #else
         JUCE_PERFORM_VEC_OP_SRC_DEST (dest[i] = (float) src[i] * multiplier,
                                       Mode::mul (mult, _mm_cvtepi32_ps (_mm_loadu_si128 (reinterpret_cast<const __m128i*> (src)))),
@@ -1592,9 +1738,11 @@ public:
            #else
             // These tests deliberately operate on misaligned memory and will be flagged up by
             // checks for undefined behavior!
-            ValueType* const data1 = addBytesToPointer (buffer1.get(), random.nextInt (16));
-            ValueType* const data2 = addBytesToPointer (buffer2.get(), random.nextInt (16));
-            int* const int1 = addBytesToPointer (buffer3.get(), random.nextInt (16));
+            // Minimal Audio modification start #72
+            ValueType* const data1 = addBytesToPointer (buffer1.get(), random.nextInt (32));
+            ValueType* const data2 = addBytesToPointer (buffer2.get(), random.nextInt (32));
+            int* const int1 = addBytesToPointer (buffer3.get(), random.nextInt (32));
+            // Minimal Audio modification end #72
            #endif
 
             fillRandomly (random, data1, num);
@@ -1656,6 +1804,14 @@ public:
             FloatVectorOperations::fill (data2, (ValueType) 3, num);
             FloatVectorOperations::addWithMultiply (data1, data1, data2, num);
             u.expect (areAllValuesEqual (data1, num, (ValueType) 8));
+
+            // Minimal Audio modification start #72
+            FloatVectorOperations::subtractWithMultiply (data1, data2, (ValueType) 2, num);
+            u.expect (areAllValuesEqual (data1, num, (ValueType) 2));
+
+            FloatVectorOperations::subtractWithMultiply (data1, data1, data2, num);
+            u.expect (areAllValuesEqual (data1, num, (ValueType) -4));
+            // Minimal Audio modification end #72
         }
 
         static void doConversionTest (UnitTest& u, float* data1, float* data2, int* const int1, int num)
